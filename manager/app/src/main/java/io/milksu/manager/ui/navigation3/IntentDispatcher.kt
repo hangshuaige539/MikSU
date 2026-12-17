@@ -34,6 +34,7 @@ private const val HOST_ACTION = "action"
 private const val HOST_WEBUI = "webui"
 private const val PARAM_ID = "id"
 private const val PARAM_TOKEN = "token"
+private val ZIP_MIME_TYPES = setOf("application/zip", "application/x-zip-compressed", "application/x-zip")
 
 /**
  * Resolved intent action to execute after validation.
@@ -118,7 +119,7 @@ private fun resolveIntent(intent: Intent): PendingAction? {
 
     // File manager: open ZIP
     val viewUri = intent.data
-    if (viewUri != null && viewUri.scheme == "content" && intent.type == "application/zip") {
+    if (viewUri != null && viewUri.scheme == "content" && intent.type in ZIP_MIME_TYPES) {
         return PendingAction.InstallModule(
             uri = viewUri,
             displayName = getDisplayName(viewUri),
