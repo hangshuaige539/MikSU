@@ -97,7 +97,15 @@ mod tests {
     #[test]
     fn profile_names_are_single_path_components() {
         for invalid in [
-            "", ".", "..", "../other", "/absolute", "a/b", "a\0b", "a\nb", "a\rb",
+            "",
+            ".",
+            "..",
+            "../other",
+            "/absolute",
+            "a/b",
+            "a\0b",
+            "a\nb",
+            "a\rb",
         ] {
             assert!(profile_path("/profiles", invalid).is_err(), "{invalid:?}");
         }
