@@ -1,0 +1,43 @@
+name: Track KernelSU upstream
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch public upstream history
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init upstream-source
+          git -C upstream-source fetch --no-tags https://github.com/tiann/KernelSU.git refs/heads/main
+          base=28db74f6f4692e97006ce9ebd8b19b9cc614b5b7
+          head=$(git -C upstream-source rev-parse FETCH_HEAD)
+          git -C upstream-source merge-base --is-ancestor "$base" "$head"
+          {
+            echo '## KernelSU upstream review'
+            echo
+            echo "Recorded source baseline: $base"
+            echo
+            echo "Observed upstream main: $head"
+            echo
+            echo "Commits since baseline: $(git -C upstream-source rev-list --count "$base..$head")"
+            echo
+            echo 'Commit inventory (not a list of confirmed missing patches):'
+            echo '~~~'
+            git -C upstream-source log --reverse --format='%h %s' "$base..$head"
+            echo '~~~'
+          } | tee upstream-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Save review inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernelsu-upstream-review
+          path: upstream-report.md
