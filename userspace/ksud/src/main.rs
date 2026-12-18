@@ -54,6 +54,8 @@ mod module_config;
 mod preinit;
 #[cfg(target_os = "android")]
 mod profile;
+#[cfg(any(target_os = "android", test))]
+mod profile_path;
 #[cfg(target_os = "android")]
 mod resetprop;
 #[cfg(target_os = "android")]

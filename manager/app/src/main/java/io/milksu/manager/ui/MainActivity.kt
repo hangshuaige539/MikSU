@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -46,8 +47,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -65,6 +69,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import io.milksu.manager.Natives
+import io.milksu.manager.R
 import io.milksu.manager.ksuApp
 import io.milksu.manager.data.model.MainTab
 import io.milksu.manager.ui.screen.kpm.KpmPager
@@ -171,12 +176,23 @@ class MainActivity : ComponentActivity() {
             }
 
             val navigator = rememberNavigator(Route.Main)
+            val context = LocalContext.current
+            val uriHandler = LocalUriHandler.current
             val systemDensity = LocalDensity.current
             val density = remember(systemDensity, uiState.pageScale) {
                 Density(systemDensity.density * uiState.pageScale, systemDensity.fontScale)
             }
 
             CompositionLocalProvider(
+                LocalUriHandler provides object : UriHandler {
+                    override fun openUri(uri: String) {
+                        try {
+                            uriHandler.openUri(uri)
+                        } catch (_: IllegalArgumentException) {
+                            Toast.makeText(context, R.string.external_link_open_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
                 LocalNavigator provides navigator,
                 LocalDensity provides density,
                 LocalColorMode provides appSettings.colorMode.value,
@@ -388,31 +404,32 @@ private fun MainScreenContent(
             .distinctUntilChanged()
     }.collectAsStateWithLifecycle(0)
 
-    var startupPreloadStarted by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(isFullFeatured) {
-        if (!isFullFeatured || startupPreloadStarted) {
-            return@LaunchedEffect
-        }
-
-        moduleViewModel.initializePreferences()
-        val moduleState = moduleViewModel.uiState.value
-        if (!moduleState.hasLoaded) {
-            if (!moduleState.isRefreshing) moduleViewModel.fetchModuleList()
-            moduleViewModel.uiState.first { it.hasLoaded }
-        }
-        moduleViewModel.syncModuleUpdateInfo(moduleViewModel.uiState.value.modules)
-
-        val superUserState = superUserViewModel.uiState.value
-        if (!superUserState.hasLoaded) {
-            superUserViewModel.initializePreferences()
-            if (superUserState.isRefreshing) {
-                superUserViewModel.uiState.first { it.hasLoaded }
-            } else {
-                superUserViewModel.loadAppList().join()
+    LifecycleResumeEffect(isFullFeatured, moduleViewModel) {
+        if (isFullFeatured) {
+            val state = moduleViewModel.uiState.value
+            if (!state.hasLoaded && !state.isRefreshing) {
+                moduleViewModel.initializePreferences()
+                moduleViewModel.fetchModuleList()
             }
         }
+        onPauseOrDispose {}
+    }
 
-        startupPreloadStarted = true
+    LaunchedEffect(isFullFeatured, moduleViewModel) {
+        if (isFullFeatured) {
+            val state = moduleViewModel.uiState.first { it.hasLoaded }
+            moduleViewModel.syncModuleUpdateInfo(state.modules)
+        }
+    }
+
+    LaunchedEffect(isFullFeatured, superUserViewModel) {
+        if (isFullFeatured) {
+            val state = superUserViewModel.uiState.value
+            if (!state.hasLoaded && !state.isRefreshing) {
+                superUserViewModel.initializePreferences()
+                superUserViewModel.loadAppList()
+            }
+        }
     }
 
     // Loading the app list just for a badge is too expensive; read the kernel allowlist instead.
